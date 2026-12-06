@@ -1,0 +1,56 @@
+# MyPlanStep 主站配置文件模板
+# 复制为 configs/plan.yaml 后按实际环境修改，启动命令: go run ./cmd/plan -config configs/plan.yaml
+
+server:
+  port: 8081
+  mode: debug # debug | release | test
+
+mysql:
+  host: 127.0.0.1
+  port: 3306
+  user: root
+  password: "your_password"
+  database: my_plan_step
+  max_open_conns: 20
+  max_idle_conns: 5
+  conn_max_lifetime_min: 30
+
+upload:
+  dir: ./data/uploads
+  max_mb: 5
+
+tencent_map:
+  key: "YOUR_TENCENT_MAP_KEY"
+  sk: "YOUR_TENCENT_MAP_SK"
+
+app:
+  seed_demo_data: true
+
+# 打通 Guard-Dog SSO 登录鉴权配置
+sso:
+  # verify: 调用 SSO 内网 /internal/auth/verify 校验 gd_sid Cookie（推荐，前后端分离和本地联调最通用）
+  # gateway: 直接信任 Nginx auth_request 注入的 X-User-Id 等身份头
+  # auto: 优先读取网关头，未提供时回退调用 verify_url
+  # disabled: 仅限无 SSO 离线开发/单测，自动注入 dev_user_id
+  mode: "verify"
+  base_url: "https://sso.local.test"
+  verify_url: "http://127.0.0.1:8080/internal/auth/verify"
+  # 若 SSO 开启了 app.internal_auth_token，此处填写相同的共享密钥
+  internal_auth_token: ""
+  cookie_name: "gd_sid"
+  cache_ttl: "5s"
+  timeout: "3s"
+  dev_user_id: 1
+  dev_username: "dev"
+  dev_nickname: "远行者手账"
+
+# 跨子域 CORS 与 CSRF 防护配置（与 SSO 共享 pkg/security）
+security:
+  root_domain: "local.test"
+  base_url: "https://plan.local.test"
+  allowed_origins:
+    - "https://plan.local.test"
+    - "https://sso.local.test"
+    - "http://localhost:5174"
+    - "http://127.0.0.1:5174"
+  allow_http_origin: true

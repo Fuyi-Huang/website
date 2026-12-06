@@ -1,0 +1,30 @@
+# Secrets & local runtime configs (ONLY *.example.yaml may be committed)
+server/configs/*.yaml
+!server/configs/*.example.yaml
+*.env
+.env*
+!.env.example
+*.pem
+*.key
+
+# Runtime data & uploads
+server/data/
+data/uploads/
+
+# Go build artifacts
+server/bin/
+bin/
+*.exe
+*.out
+coverage.txt
+
+# Node / Frontend build artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

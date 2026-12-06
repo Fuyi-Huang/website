@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  server:
+    name: Go Server (SSO + Plan)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Run unit & integration tests
+        run: go test -race -v ./...
+      - name: Run go vet
+        run: go vet ./...
+      - name: Build SSO & Plan binaries
+        run: |
+          go build -o bin/sso ./cmd/sso
+          go build -o bin/plan ./cmd/plan
+
+  web:
+    name: Web Workspace (SSO + Plan)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Build SSO & Plan frontends
+        run: npm run build
