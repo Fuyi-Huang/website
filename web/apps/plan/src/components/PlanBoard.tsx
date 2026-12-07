@@ -6,6 +6,7 @@ import {
   Clock,
   Compass,
   MapPin,
+  Pencil,
   PlaneTakeoff,
   Plus,
   Sparkles,
@@ -17,6 +18,7 @@ import { SmartImage } from './SmartImage';
 interface PlanBoardProps {
   plans: TravelPlan[];
   onSelectPlan: (plan: TravelPlan) => void;
+  onEditPlan: (plan: TravelPlan) => void;
   onToggleChecklist: (planId: string, itemId: string) => void;
   onConvertToVisited: (plan: TravelPlan) => void;
   onOpenAddPlan: () => void;
@@ -55,6 +57,7 @@ function getDaysUntil(dateStr?: string): number | null {
 export const PlanBoard: React.FC<PlanBoardProps> = ({
   plans,
   onSelectPlan,
+  onEditPlan,
   onToggleChecklist,
   onConvertToVisited,
   onOpenAddPlan,
@@ -342,13 +345,23 @@ export const PlanBoard: React.FC<PlanBoardProps> = ({
                       查看完整行程 ({plan.itinerary.length} 天)
                     </button>
 
-                    <button
-                      onClick={() => onConvertToVisited(plan)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#2F5D50]/10 px-3.5 py-1.5 text-xs font-medium text-[#2F5D50] transition hover:bg-[#2F5D50] hover:text-white"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      完成旅行 · 转为打卡
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => onEditPlan(plan)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E4DDD0] bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-medium text-[#4C5550] transition hover:border-[#C85A32]/50 hover:bg-[#FDF6F0] hover:text-[#C85A32]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        更新计划
+                      </button>
+
+                      <button
+                        onClick={() => onConvertToVisited(plan)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2F5D50]/10 px-3.5 py-1.5 text-xs font-medium text-[#2F5D50] transition hover:bg-[#2F5D50] hover:text-white"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        完成旅行 · 转为打卡
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

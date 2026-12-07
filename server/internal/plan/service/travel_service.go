@@ -346,7 +346,26 @@ func (s *TravelService) UpdatePlan(userID uint64, id string, req dto.UpsertPlanR
 		updates["artwork_theme"] = strings.TrimSpace(req.ArtworkTheme)
 	}
 
-	if _, err := s.planRepo.UpdateFields(userID, id, updates); err != nil {
+	var checklistPtr *[]model.PlanChecklistItem
+	if req.Checklist != nil {
+		items := make([]model.PlanChecklistItem, 0, len(req.Checklist))
+		for i, item := range req.Checklist {
+			text := strings.TrimSpace(item.Text)
+			if text == "" {
+				continue
+			}
+			items = append(items, model.PlanChecklistItem{
+				ID:        newID("c"),
+				PlanID:    id,
+				Text:      text,
+				Done:      item.Done,
+				SortOrder: i + 1,
+			})
+		}
+		checklistPtr = &items
+	}
+
+	if err := s.planRepo.UpdateWithChecklist(userID, id, updates, checklistPtr); err != nil {
 		return nil, err
 	}
 	return s.planRepo.GetByID(userID, id)

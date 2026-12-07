@@ -5,6 +5,7 @@ import {
   Loader2,
   LocateFixed,
   MapPin,
+  Pencil,
   Search,
   Sparkles,
   Star,
@@ -25,9 +26,11 @@ import { ArtworkTheme, ScenicArtwork } from './ScenicArtwork';
 interface AddEntryModalProps {
   isOpen: boolean;
   initialMode: 'visited' | 'plan';
+  editingPlan?: TravelPlan | null;
   onClose: () => void;
   onAddVisited: (place: Omit<VisitedPlace, 'id'>) => Promise<boolean>;
   onAddPlan: (plan: Omit<TravelPlan, 'id'>) => Promise<boolean>;
+  onUpdatePlan?: (id: string, plan: Omit<TravelPlan, 'id'>) => Promise<boolean>;
 }
 
 const CONTINENTS: Continent[] = ['亚洲', '欧洲', '北美洲', '大洋洲', '非洲', '南美洲'];
@@ -52,10 +55,13 @@ const BroomIcon: React.FC<{ className?: string }> = ({ className = 'h-3.5 w-3.5'
 export const AddEntryModal: React.FC<AddEntryModalProps> = ({
   isOpen,
   initialMode,
+  editingPlan = null,
   onClose,
   onAddVisited,
   onAddPlan,
+  onUpdatePlan,
 }) => {
+  const isEditingPlan = Boolean(editingPlan);
   const [mode, setMode] = useState<'visited' | 'plan'>(initialMode);
   const [citySearch, setCitySearch] = useState('');
 
@@ -80,7 +86,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [geoStatusText, setGeoStatusText] = useState<string | null>(null);
   const [geoWarning, setGeoWarning] = useState<string | null>(null);
-  const skipNextAutoGeoRef = useRef(false);
+  const autoGeoEnabledRef = useRef(false);
   const geoRequestSeqRef = useRef(0);
 
   // 已打卡专属字段
@@ -108,9 +114,38 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    skipNextAutoGeoRef.current = true;
-    setMode(initialMode);
+    autoGeoEnabledRef.current = false;
     setCitySearch('');
+    setUploadError(null);
+    setGeoCandidates([]);
+    setShowSuggestions(false);
+    setGeoStatusText(null);
+    setGeoWarning(null);
+
+    if (editingPlan) {
+      setMode('plan');
+      setCity(editingPlan.city);
+      setCountry(editingPlan.country);
+      setCountryCode(editingPlan.countryCode || '');
+      setContinent(editingPlan.continent);
+      setLat(String(editingPlan.lat));
+      setLng(String(editingPlan.lng));
+      setCoverUrl(editingPlan.coverImage || '');
+      setCoverGradient(editingPlan.fallbackGradient || COVER_PRESETS[0].gradient);
+      setCoverTheme(editingPlan.artworkTheme || COVER_PRESETS[0].theme);
+      setTagsText((editingPlan.tags ?? []).join(', '));
+      setPlanTitle(editingPlan.title);
+      setPlanStatus(editingPlan.status);
+      setTargetDate(editingPlan.targetDate || '');
+      setTargetSeason(editingPlan.targetSeason || '');
+      setEstimatedDays(String(editingPlan.estimatedDays));
+      setEstimatedBudget(String(editingPlan.estimatedBudget));
+      setPlanNotes(editingPlan.notes || '');
+      setChecklistText((editingPlan.checklist ?? []).map((item) => item.text).join('\n'));
+      return;
+    }
+
+    setMode(initialMode);
     setCity('');
     setCountry('中国');
     setCountryCode('156');
@@ -120,11 +155,12 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
     setCoverUrl(COVER_PRESETS[0].url);
     setCoverGradient(COVER_PRESETS[0].gradient);
     setCoverTheme(COVER_PRESETS[0].theme);
-    setUploadError(null);
-    setGeoCandidates([]);
-    setShowSuggestions(false);
-    setGeoStatusText(null);
-    setGeoWarning(null);
+    setTagsText('慢游, 美食, 摄影');
+    setStartDate('2026-10-01');
+    setDays('5');
+    setCompanions('独自旅行');
+    setRating(5);
+    setBudgetSpent('4500');
     setSummary('');
     setJournal('');
     setHighlightsText('');
@@ -132,11 +168,15 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
     setPlanTitle('');
     setPlanStatus('planning');
     setTargetDate('');
+    setTargetSeason('2027 春季');
+    setEstimatedDays('7');
+    setEstimatedBudget('8000');
     setPlanNotes('');
-  }, [initialMode, isOpen]);
+    setChecklistText('预订往返机票\n确定住宿区域\n整理必去景点路线');
+  }, [initialMode, isOpen, editingPlan]);
 
   const applyCandidate = (item: GeocodeCandidate, overwriteCityText: boolean) => {
-    skipNextAutoGeoRef.current = true;
+    autoGeoEnabledRef.current = false;
     if (overwriteCityText) {
       setCity(item.city || item.title);
     }
@@ -202,11 +242,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
 
   // 用户手动输入城市名后防抖 450ms 自动通过后端腾讯地图接口定位经纬度
   useEffect(() => {
-    if (!isOpen) return;
-    if (skipNextAutoGeoRef.current) {
-      skipNextAutoGeoRef.current = false;
-      return;
-    }
+    if (!isOpen || !autoGeoEnabledRef.current) return;
     const q = city.trim();
     if (q.length < 2) {
       setGeoCandidates([]);
@@ -238,7 +274,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
   if (!isOpen) return null;
 
   const handleClearAll = () => {
-    skipNextAutoGeoRef.current = true;
+    autoGeoEnabledRef.current = false;
     setCitySearch('');
     setCity('');
     setCountry('');
@@ -275,7 +311,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
   };
 
   const applyPresetCity = (preset: PresetCity) => {
-    skipNextAutoGeoRef.current = true;
+    autoGeoEnabledRef.current = false;
     setCity(preset.city);
     setCountry(preset.country);
     setCountryCode(preset.countryCode);
@@ -369,17 +405,26 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
         };
         ok = await onAddVisited(newPlace);
       } else {
+        const remainingOld = editingPlan ? [...(editingPlan.checklist ?? [])] : [];
         const checklist = checklistText
           .split('\n')
           .map((s) => s.trim())
           .filter(Boolean)
-          .map((text, idx) => ({
-            id: `c-${Date.now()}-${idx}`,
-            text,
-            done: false,
-          }));
+          .map((text, idx) => {
+            const matchIdx = remainingOld.findIndex((item) => item.text === text);
+            if (matchIdx >= 0) {
+              const [matched] = remainingOld.splice(matchIdx, 1);
+              return { id: matched.id, text, done: matched.done };
+            }
+            return {
+              id: `c-${Date.now()}-${idx}`,
+              text,
+              done: false,
+            };
+          });
 
-        const newPlan: Omit<TravelPlan, 'id'> = {
+        const parsedBudget = parseInt(estimatedBudget, 10);
+        const nextPlan: Omit<TravelPlan, 'id'> = {
           title: planTitle.trim() || `${cleanCity} · 旅行计划`,
           city: cleanCity,
           country: country.trim() || '未知国家',
@@ -391,7 +436,7 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
           targetDate: targetDate || undefined,
           targetSeason: targetSeason.trim() || '待定季节',
           estimatedDays: Math.max(1, parseInt(estimatedDays, 10) || 5),
-          estimatedBudget: Math.max(0, parseInt(estimatedBudget, 10) || 5000),
+          estimatedBudget: Number.isFinite(parsedBudget) ? Math.max(0, parsedBudget) : 5000,
           coverImage: coverUrl,
           fallbackGradient: coverGradient,
           artworkTheme: coverTheme,
@@ -399,15 +444,21 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
           notes:
             planNotes.trim() || `期待前往 ${cleanCity}，探索不一样的风景与美食。`,
           checklist,
-          itinerary: [
-            {
-              day: 1,
-              title: `抵达 ${cleanCity} · 城市初印象`,
-              activities: ['办理入住稍作休整', '漫步核心街区品尝地道晚餐'],
-            },
-          ],
+          itinerary: editingPlan
+            ? editingPlan.itinerary
+            : [
+                {
+                  day: 1,
+                  title: `抵达 ${cleanCity} · 城市初印象`,
+                  activities: ['办理入住稍作休整', '漫步核心街区品尝地道晚餐'],
+                },
+              ],
         };
-        ok = await onAddPlan(newPlan);
+        if (editingPlan && onUpdatePlan) {
+          ok = await onUpdatePlan(editingPlan.id, nextPlan);
+        } else {
+          ok = await onAddPlan(nextPlan);
+        }
       }
 
       if (ok) {
@@ -428,32 +479,39 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
       <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E6DFD3] bg-[#FAF8F4] shadow-2xl">
         {/* 头部与模式切换 */}
         <div className="flex items-center justify-between border-b border-[#E8E1D5] bg-white px-6 py-4">
-          <div className="flex items-center gap-2 rounded-full bg-[#F3EFE7] p-1">
-            <button
-              type="button"
-              onClick={() => setMode('visited')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                mode === 'visited'
-                  ? 'bg-[#2F5D50] text-white shadow-sm'
-                  : 'text-[#5C6560] hover:text-[#1E2421]'
-              }`}
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              记录已打卡足迹
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('plan')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                mode === 'plan'
-                  ? 'bg-[#C85A32] text-white shadow-sm'
-                  : 'text-[#5C6560] hover:text-[#1E2421]'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              新建旅行计划
-            </button>
-          </div>
+          {isEditingPlan ? (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#C85A32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm">
+              <Pencil className="h-3.5 w-3.5" />
+              更新旅行计划
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 rounded-full bg-[#F3EFE7] p-1">
+              <button
+                type="button"
+                onClick={() => setMode('visited')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  mode === 'visited'
+                    ? 'bg-[#2F5D50] text-white shadow-sm'
+                    : 'text-[#5C6560] hover:text-[#1E2421]'
+                }`}
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                记录已打卡足迹
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('plan')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  mode === 'plan'
+                    ? 'bg-[#C85A32] text-white shadow-sm'
+                    : 'text-[#5C6560] hover:text-[#1E2421]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                新建旅行计划
+              </button>
+            </div>
+          )}
 
           <button
             type="button"
@@ -511,7 +569,10 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
                 <input
                   required
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={(e) => {
+                    autoGeoEnabledRef.current = true;
+                    setCity(e.target.value);
+                  }}
                   onFocus={() => {
                     if (geoCandidates.length > 1) setShowSuggestions(true);
                   }}
@@ -956,6 +1017,8 @@ export const AddEntryModal: React.FC<AddEntryModalProps> = ({
             >
               {submitting
                 ? '保存中...'
+                : isEditingPlan
+                ? '保存计划更新'
                 : mode === 'visited'
                 ? '点亮这座城市'
                 : '加入我的旅行计划'}

@@ -70,6 +70,32 @@ func (r *PlanRepository) UpdateFields(userID uint64, id string, updates map[stri
 	return res.RowsAffected, res.Error
 }
 
+func (r *PlanRepository) UpdateWithChecklist(
+	userID uint64,
+	id string,
+	updates map[string]any,
+	checklist *[]model.PlanChecklistItem,
+) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.TravelPlan{}).
+			Where("id = ? AND user_id = ?", id, userID).
+			Updates(updates).Error; err != nil {
+			return err
+		}
+		if checklist != nil {
+			if err := tx.Delete(&model.PlanChecklistItem{}, "plan_id = ?", id).Error; err != nil {
+				return err
+			}
+			if len(*checklist) > 0 {
+				if err := tx.Create(checklist).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 func (r *PlanRepository) Delete(userID uint64, id string) (int64, error) {
 	res := r.db.Delete(&model.TravelPlan{}, "id = ? AND user_id = ?", id, userID)
 	return res.RowsAffected, res.Error

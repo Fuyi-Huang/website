@@ -93,6 +93,11 @@ export const travelApi = {
       method: 'POST',
       body: plan,
     }),
+  updatePlan: (id: string, plan: Omit<TravelPlan, 'id'>) =>
+    client.request<TravelPlan>(`/plans/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: plan,
+    }),
   updatePlanStatus: (id: string, status: PlanStatus) =>
     client.request<TravelPlan>(`/plans/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',

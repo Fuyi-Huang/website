@@ -58,6 +58,7 @@ export function App() {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalMode, setAddModalMode] = useState<'visited' | 'plan'>('visited');
+  const [editingPlan, setEditingPlan] = useState<TravelPlan | null>(null);
 
   // 去过的地方筛选与视图模式
   const [searchQuery, setSearchQuery] = useState('');
@@ -207,6 +208,21 @@ export function App() {
       return true;
     } catch (err) {
       showToast(err instanceof Error ? `创建失败：${err.message}` : '创建旅行计划失败');
+      return false;
+    }
+  };
+
+  const handleUpdatePlan = async (
+    id: string,
+    plan: Omit<TravelPlan, 'id'>
+  ): Promise<boolean> => {
+    try {
+      const updated = await travelApi.updatePlan(id, plan);
+      setTravelPlans((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      showToast(`已更新旅行计划：${updated.title}`);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? `更新失败：${err.message}` : '更新旅行计划失败');
       return false;
     }
   };
@@ -400,6 +416,7 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenAddModal={(mode) => {
+          setEditingPlan(null);
           setAddModalMode(mode);
           setAddModalOpen(true);
         }}
@@ -883,11 +900,17 @@ export function App() {
                 <PlanBoard
                   plans={travelPlans}
                   onSelectPlan={(plan) => setSelectedRef({ kind: 'plan', id: plan.id })}
+                  onEditPlan={(plan) => {
+                    setEditingPlan(plan);
+                    setAddModalMode('plan');
+                    setAddModalOpen(true);
+                  }}
                   onToggleChecklist={(planId, itemId) =>
                     void handleToggleChecklist(planId, itemId)
                   }
                   onConvertToVisited={(plan) => void handleConvertToVisited(plan)}
                   onOpenAddPlan={() => {
+                    setEditingPlan(null);
                     setAddModalMode('plan');
                     setAddModalOpen(true);
                   }}
@@ -965,13 +988,18 @@ export function App() {
         onConvertToVisited={(plan) => void handleConvertToVisited(plan)}
       />
 
-      {/* 新增足迹 / 新建计划弹窗 */}
+      {/* 新增足迹 / 新建或更新计划弹窗 */}
       <AddEntryModal
         isOpen={addModalOpen}
         initialMode={addModalMode}
-        onClose={() => setAddModalOpen(false)}
+        editingPlan={editingPlan}
+        onClose={() => {
+          setAddModalOpen(false);
+          setEditingPlan(null);
+        }}
         onAddVisited={handleAddVisited}
         onAddPlan={handleAddPlan}
+        onUpdatePlan={handleUpdatePlan}
       />
 
       {/* Toast 轻提示 */}
