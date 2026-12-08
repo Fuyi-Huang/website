@@ -1,22 +1,25 @@
 package service
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
+	"path"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/tencentyun/cos-go-sdk-v5"
 )
 
 var (
 	ErrFileTooLarge    = errors.New("file exceeds max upload size")
 	ErrUnsupportedType = errors.New("only jpg/png/webp/gif images are allowed")
-	ErrInvalidFilename = errors.New("invalid filename")
 )
 
 var allowedImageExt = map[string]string{
@@ -26,22 +29,95 @@ var allowedImageExt = map[string]string{
 	"image/gif":  ".gif",
 }
 
-type UploadService struct {
-	uploadDir string
-	maxBytes  int64
+const (
+	defaultMaxUploadBytes = 5 << 20
+	defaultUploadTimeout  = 15 * time.Second
+	coverCacheControl     = "public, max-age=31536000, immutable"
+)
+
+// UploadConfig configures Tencent Cloud COS storage and CDN delivery for uploaded images.
+type UploadConfig struct {
+	BucketURL  string
+	CDNBaseURL string
+	SecretID   string
+	SecretKey  string
+	KeyPrefix  string
+	MaxBytes   int64
+	Timeout    time.Duration
+	HTTPClient *http.Client
 }
 
-func NewUploadService(uploadDir string, maxBytes int64) (*UploadService, error) {
-	if err := os.MkdirAll(uploadDir, 0o755); err != nil {
-		return nil, fmt.Errorf("create upload dir: %w", err)
+type UploadService struct {
+	client     *cos.Client
+	cdnBaseURL string
+	keyPrefix  string
+	maxBytes   int64
+	now        func() time.Time
+}
+
+func NewUploadService(cfg UploadConfig) (*UploadService, error) {
+	bucketRaw := strings.TrimSpace(cfg.BucketURL)
+	if bucketRaw == "" {
+		return nil, errors.New("tencent cos bucket_url is required")
 	}
+	bucketURL, err := parseHTTPURL(bucketRaw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid tencent cos bucket_url: %w", err)
+	}
+
+	secretID := strings.TrimSpace(cfg.SecretID)
+	secretKey := strings.TrimSpace(cfg.SecretKey)
+	if secretID == "" || secretKey == "" {
+		return nil, errors.New("tencent cos secret_id and secret_key are required")
+	}
+
+	cdnRaw := strings.TrimSpace(cfg.CDNBaseURL)
+	if cdnRaw == "" {
+		cdnRaw = bucketRaw
+	} else if _, err := parseHTTPURL(cdnRaw); err != nil {
+		return nil, fmt.Errorf("invalid tencent cdn_base_url: %w", err)
+	}
+	cdnBaseURL := strings.TrimRight(cdnRaw, "/")
+
+	maxBytes := cfg.MaxBytes
+	if maxBytes <= 0 {
+		maxBytes = defaultMaxUploadBytes
+	}
+
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = defaultUploadTimeout
+	}
+
+	var baseTransport http.RoundTripper
+	if cfg.HTTPClient != nil {
+		baseTransport = cfg.HTTPClient.Transport
+		if cfg.HTTPClient.Timeout > 0 {
+			timeout = cfg.HTTPClient.Timeout
+		}
+	}
+
+	httpClient := &http.Client{
+		Timeout: timeout,
+		Transport: &cos.AuthorizationTransport{
+			SecretID:  secretID,
+			SecretKey: secretKey,
+			Transport: baseTransport,
+		},
+	}
+
+	client := cos.NewClient(&cos.BaseURL{BucketURL: bucketURL}, httpClient)
+
 	return &UploadService{
-		uploadDir: uploadDir,
-		maxBytes:  maxBytes,
+		client:     client,
+		cdnBaseURL: cdnBaseURL,
+		keyPrefix:  strings.Trim(strings.TrimSpace(cfg.KeyPrefix), "/"),
+		maxBytes:   maxBytes,
+		now:        time.Now,
 	}, nil
 }
 
-func (s *UploadService) SaveCover(fh *multipart.FileHeader) (string, error) {
+func (s *UploadService) SaveCover(ctx context.Context, fh *multipart.FileHeader) (string, error) {
 	if fh.Size > s.maxBytes {
 		return "", ErrFileTooLarge
 	}
@@ -67,23 +143,37 @@ func (s *UploadService) SaveCover(fh *multipart.FileHeader) (string, error) {
 		return "", ErrUnsupportedType
 	}
 
-	filename := uuid.NewString() + ext
-	dstPath := filepath.Join(s.uploadDir, filename)
-	if err := os.WriteFile(dstPath, data, 0o644); err != nil {
-		return "", err
+	objectKey := s.buildObjectKey(uuid.NewString() + ext)
+	opts := &cos.ObjectPutOptions{
+		ObjectPutHeaderOptions: &cos.ObjectPutHeaderOptions{
+			ContentType:   contentType,
+			ContentLength: int64(len(data)),
+			CacheControl:  coverCacheControl,
+		},
 	}
 
-	return "/api/my-plan-step/uploads/" + filename, nil
+	if _, err := s.client.Object.Put(ctx, objectKey, bytes.NewReader(data), opts); err != nil {
+		return "", fmt.Errorf("upload cover to tencent cos: %w", err)
+	}
+
+	return s.cdnBaseURL + "/" + objectKey, nil
 }
 
-func (s *UploadService) ResolvePath(filename string) (string, error) {
-	clean := filepath.Base(filename)
-	if clean == "." || clean == ".." || clean != filename || strings.ContainsAny(clean, `/\`) {
-		return "", ErrInvalidFilename
+func (s *UploadService) buildObjectKey(filename string) string {
+	dateDir := s.now().UTC().Format("2006/01")
+	if s.keyPrefix == "" {
+		return path.Join(dateDir, filename)
 	}
-	fullPath := filepath.Join(s.uploadDir, clean)
-	if _, err := os.Stat(fullPath); err != nil {
-		return "", err
+	return path.Join(s.keyPrefix, dateDir, filename)
+}
+
+func parseHTTPURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
 	}
-	return fullPath, nil
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("must be a valid http(s) url, got %q", raw)
+	}
+	return u, nil
 }

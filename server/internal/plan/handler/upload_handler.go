@@ -3,7 +3,6 @@ package handler
 import (
 	"errors"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
 
@@ -26,7 +25,7 @@ func (h *UploadHandler) UploadCover(c *gin.Context) {
 		return
 	}
 
-	url, err := h.svc.SaveCover(file)
+	url, err := h.svc.SaveCover(c.Request.Context(), file)
 	if errors.Is(err, service.ErrFileTooLarge) {
 		response.Fail(c, http.StatusRequestEntityTooLarge, response.CodeUploadInvalid, "图片体积超过限制")
 		return
@@ -36,28 +35,9 @@ func (h *UploadHandler) UploadCover(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		response.InternalError(c, "保存封面图失败: "+err.Error())
+		response.InternalError(c, "上传封面图到腾讯云 CDN 失败: "+err.Error())
 		return
 	}
 
 	response.Created(c, gin.H{"url": url})
-}
-
-func (h *UploadHandler) ServeFile(c *gin.Context) {
-	fullPath, err := h.svc.ResolvePath(c.Param("filename"))
-	if errors.Is(err, service.ErrInvalidFilename) {
-		response.BadRequest(c, "非法文件名")
-		return
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		response.NotFound(c, "图片不存在")
-		return
-	}
-	if err != nil {
-		response.InternalError(c, "读取图片失败")
-		return
-	}
-
-	c.Header("Cache-Control", "public, max-age=2592000, immutable")
-	c.File(fullPath)
 }

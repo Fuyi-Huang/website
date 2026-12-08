@@ -42,9 +42,8 @@ func Setup(deps Dependencies) *gin.Engine {
 
 	api := r.Group("/api/my-plan-step")
 	{
-		// Public endpoints (health probe & uploaded cover images)
+		// Public endpoints (health probe)
 		api.GET("/health", insightsH.Health)
-		api.GET("/uploads/:filename", uploadH.ServeFile)
 
 		// Protected business endpoints requiring Guard-Dog SSO authentication
 		authed := api.Group("", deps.Auth.RequireAuth())

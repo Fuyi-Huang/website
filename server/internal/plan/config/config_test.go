@@ -23,4 +23,10 @@ func TestLoadPlanExampleYAML(t *testing.T) {
 	if corsCfg.RootDomain != "local.test" || !corsCfg.RequireCSRFHeader {
 		t.Fatalf("unexpected cors config: %+v", corsCfg)
 	}
+	if cfg.Upload.COS.BucketURL == "" || cfg.Upload.COS.CDNBaseURL != "https://cdn.example.com" || cfg.Upload.COS.KeyPrefix != "plan/covers" {
+		t.Fatalf("unexpected upload cos config: %+v", cfg.Upload.COS)
+	}
+	if cfg.UploadTimeout() != 15*time.Second {
+		t.Fatalf("expected upload timeout 15s, got %v", cfg.UploadTimeout())
+	}
 }

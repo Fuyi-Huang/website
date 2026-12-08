@@ -59,9 +59,7 @@ services:
       - "8081:8081"
     volumes:
       - ../server/configs/plan.yaml:/app/plan.yaml:ro
-      - plan_uploads:/app/data/uploads
     command: ["-config", "/app/plan.yaml"]
 
 volumes:
   mysql_data:
-  plan_uploads:

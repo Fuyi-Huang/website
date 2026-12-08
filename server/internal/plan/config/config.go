@@ -29,9 +29,18 @@ type MySQLConfig struct {
 	ConnMaxLifetimeMin int    `yaml:"conn_max_lifetime_min"`
 }
 
+type TencentCOSConfig struct {
+	BucketURL  string `yaml:"bucket_url"`
+	CDNBaseURL string `yaml:"cdn_base_url"`
+	SecretID   string `yaml:"secret_id"`
+	SecretKey  string `yaml:"secret_key"`
+	KeyPrefix  string `yaml:"key_prefix"`
+	Timeout    string `yaml:"timeout"`
+}
+
 type UploadConfig struct {
-	Dir   string `yaml:"dir"`
-	MaxMB int    `yaml:"max_mb"`
+	MaxMB int              `yaml:"max_mb"`
+	COS   TencentCOSConfig `yaml:"cos"`
 }
 
 type TencentMapConfig struct {
@@ -94,8 +103,11 @@ func Load(path string) (*Config, error) {
 			ConnMaxLifetimeMin: 30,
 		},
 		Upload: UploadConfig{
-			Dir:   "./data/uploads",
 			MaxMB: 5,
+			COS: TencentCOSConfig{
+				KeyPrefix: "plan/covers",
+				Timeout:   "15s",
+			},
 		},
 		App: AppConfig{
 			SeedDemoData: true,
@@ -145,11 +157,14 @@ func Load(path string) (*Config, error) {
 	if cfg.MySQL.ConnMaxLifetimeMin <= 0 {
 		cfg.MySQL.ConnMaxLifetimeMin = 30
 	}
-	if strings.TrimSpace(cfg.Upload.Dir) == "" {
-		cfg.Upload.Dir = "./data/uploads"
-	}
 	if cfg.Upload.MaxMB <= 0 {
 		cfg.Upload.MaxMB = 5
+	}
+	if strings.TrimSpace(cfg.Upload.COS.KeyPrefix) == "" {
+		cfg.Upload.COS.KeyPrefix = "plan/covers"
+	}
+	if strings.TrimSpace(cfg.Upload.COS.Timeout) == "" {
+		cfg.Upload.COS.Timeout = "15s"
 	}
 	if strings.TrimSpace(cfg.SSO.Mode) == "" {
 		cfg.SSO.Mode = ssoauth.ModeVerify
@@ -185,6 +200,14 @@ func (c *Config) ConnMaxLifetime() time.Duration {
 
 func (c *Config) MaxUploadBytes() int64 {
 	return int64(c.Upload.MaxMB) << 20
+}
+
+func (c *Config) UploadTimeout() time.Duration {
+	timeout, _ := time.ParseDuration(strings.TrimSpace(c.Upload.COS.Timeout))
+	if timeout <= 0 {
+		return 15 * time.Second
+	}
+	return timeout
 }
 
 func (c *Config) SSOAuthConfig() ssoauth.Config {

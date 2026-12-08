@@ -39,9 +39,17 @@ func main() {
 	log.Printf("[MyPlanStep] MySQL (%s:%d/%s) 连接成功并已完成表结构校验",
 		cfg.MySQL.Host, cfg.MySQL.Port, cfg.MySQL.Database)
 
-	uploadSvc, err := service.NewUploadService(cfg.Upload.Dir, cfg.MaxUploadBytes())
+	uploadSvc, err := service.NewUploadService(service.UploadConfig{
+		BucketURL:  cfg.Upload.COS.BucketURL,
+		CDNBaseURL: cfg.Upload.COS.CDNBaseURL,
+		SecretID:   cfg.Upload.COS.SecretID,
+		SecretKey:  cfg.Upload.COS.SecretKey,
+		KeyPrefix:  cfg.Upload.COS.KeyPrefix,
+		MaxBytes:   cfg.MaxUploadBytes(),
+		Timeout:    cfg.UploadTimeout(),
+	})
 	if err != nil {
-		log.Fatalf("[MyPlanStep] 初始化上传目录失败: %v", err)
+		log.Fatalf("[MyPlanStep] 初始化腾讯云 COS/CDN 上传服务失败: %v", err)
 	}
 
 	profileRepo := repository.NewProfileRepository(db, cfg.App.SeedDemoData)
@@ -64,8 +72,8 @@ func main() {
 		Addr:              cfg.ListenAddr(),
 		Handler:           engine,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

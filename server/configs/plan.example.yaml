@@ -16,8 +16,18 @@ mysql:
   conn_max_lifetime_min: 30
 
 upload:
-  dir: ./data/uploads
   max_mb: 5
+  # 腾讯云 COS 对象存储 + CDN 加速配置（封面图上传至 COS，对外返回 CDN 访问地址）
+  cos:
+    # 存储桶访问域名，格式: https://<BucketName-APPID>.cos.<Region>.myqcloud.com
+    bucket_url: "https://your-bucket-1250000000.cos.ap-guangzhou.myqcloud.com"
+    # 绑定到该 COS 源站的腾讯云 CDN 加速域名（强烈建议使用独立静态域名，留空则回退使用 bucket_url）
+    cdn_base_url: "https://cdn.example.com"
+    secret_id: "your-tencent-cloud-secret-id"
+    secret_key: "your-tencent-cloud-secret-key"
+    # 对象键前缀，最终路径形如 <key_prefix>/2026/12/<uuid>.jpg
+    key_prefix: "plan/covers"
+    timeout: "15s"
 
 tencent_map:
   key: "YOUR_TENCENT_MAP_KEY"
