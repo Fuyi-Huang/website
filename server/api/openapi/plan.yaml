@@ -1,0 +1,708 @@
+openapi: 3.0.3
+info:
+  title: MyPlanStep（步履印记）API
+  version: 1.0.0
+  description: |
+    旅行足迹与行程规划子系统。除 /health 外均需 Guard-Dog SSO 登录，数据按 SSO user_id 隔离。
+    所有响应使用统一信封 `{ code, message?, data? }`，下文 `data` 字段即业务数据。
+    前端类型由 `npm run gen:api --workspace=@website/plan` 生成到 `web/apps/plan/src/api/schema.d.ts`。
+servers:
+  - url: /
+paths:
+  /api/my-plan-step/health:
+    get:
+      summary: 健康检查（含 DB 探活）
+      operationId: health
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Health" }
+
+  /api/my-plan-step/me:
+    get:
+      summary: 当前 SSO 登录身份
+      operationId: getMe
+      responses:
+        "200": { $ref: "#/components/responses/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/my-plan-step/geocode:
+    get:
+      summary: 地点搜索（腾讯地图 + 内置城市兜底）
+      operationId: geocode
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/GeocodeSearchResult" }
+
+  /api/my-plan-step/profile:
+    get:
+      summary: 获取个人名片
+      operationId: getProfile
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+    put:
+      summary: 更新个人名片
+      operationId: updateProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/my-plan-step/visited:
+    get:
+      summary: 足迹列表
+      operationId: listVisited
+      parameters:
+        - { name: continent, in: query, schema: { $ref: "#/components/schemas/Continent" } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/VisitedList" }
+    post:
+      summary: 新增足迹
+      operationId: createVisited
+      requestBody: { $ref: "#/components/requestBodies/UpsertVisited" }
+      responses:
+        "201": { $ref: "#/components/responses/Visited" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/my-plan-step/visited/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      summary: 足迹详情
+      operationId: getVisited
+      responses:
+        "200": { $ref: "#/components/responses/Visited" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      summary: 更新足迹
+      operationId: updateVisited
+      requestBody: { $ref: "#/components/requestBodies/UpsertVisited" }
+      responses:
+        "200": { $ref: "#/components/responses/Visited" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: 删除足迹
+      operationId: deleteVisited
+      responses:
+        "200": { $ref: "#/components/responses/Deleted" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/my-plan-step/plans:
+    get:
+      summary: 旅行计划列表
+      operationId: listPlans
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/PlanStatus" } }
+      responses:
+        "200": { $ref: "#/components/responses/PlanList" }
+    post:
+      summary: 新建旅行计划
+      operationId: createPlan
+      requestBody: { $ref: "#/components/requestBodies/UpsertPlan" }
+      responses:
+        "201": { $ref: "#/components/responses/Plan" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/my-plan-step/plans/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      summary: 计划详情
+      operationId: getPlan
+      responses:
+        "200": { $ref: "#/components/responses/Plan" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      summary: 更新计划（含清单与行程整体覆盖）
+      operationId: updatePlan
+      requestBody: { $ref: "#/components/requestBodies/UpsertPlan" }
+      responses:
+        "200": { $ref: "#/components/responses/Plan" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: 删除计划
+      operationId: deletePlan
+      responses:
+        "200": { $ref: "#/components/responses/Deleted" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/my-plan-step/plans/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    patch:
+      summary: 切换计划阶段
+      operationId: updatePlanStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/PlanStatus" }
+      responses:
+        "200": { $ref: "#/components/responses/Plan" }
+
+  /api/my-plan-step/plans/{id}/convert-to-visited:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      summary: 计划完成，转为已打卡足迹（原计划删除）
+      operationId: convertPlanToVisited
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConvertPlanRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/Visited" }
+
+  /api/my-plan-step/plans/{id}/checklist:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      summary: 新增行前待办
+      operationId: addChecklistItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 255 }
+      responses:
+        "201": { $ref: "#/components/responses/ChecklistItem" }
+
+  /api/my-plan-step/plans/{id}/checklist/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: 更新待办（文本 / 完成状态）
+      operationId: updateChecklistItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string, maxLength: 255 }
+                done: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/ChecklistItem" }
+    delete:
+      summary: 删除待办
+      operationId: deleteChecklistItem
+      responses:
+        "200": { $ref: "#/components/responses/Deleted" }
+
+  /api/my-plan-step/plans/{id}/itinerary:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      summary: 追加一日行程
+      operationId: addItineraryDay
+      requestBody: { $ref: "#/components/requestBodies/ItineraryDay" }
+      responses:
+        "201": { $ref: "#/components/responses/DayItinerary" }
+
+  /api/my-plan-step/plans/{id}/itinerary/{dayId}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+      - { name: dayId, in: path, required: true, schema: { type: string } }
+    put:
+      summary: 更新某日行程
+      operationId: updateItineraryDay
+      requestBody: { $ref: "#/components/requestBodies/ItineraryDay" }
+      responses:
+        "200": { $ref: "#/components/responses/DayItinerary" }
+    delete:
+      summary: 删除某日行程
+      operationId: deleteItineraryDay
+      responses:
+        "200": { $ref: "#/components/responses/Deleted" }
+
+  /api/my-plan-step/insights:
+    get:
+      summary: 旅行年度报告
+      operationId: getInsights
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Insights" }
+
+  /api/my-plan-step/uploads/cover:
+    post:
+      summary: 上传封面图到 COS，返回 CDN 地址
+      operationId: uploadCover
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [url]
+                        properties:
+                          url: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+
+  /api/my-plan-step/backup/export:
+    get:
+      summary: 导出当前用户全部数据
+      operationId: exportBackup
+      responses:
+        "200": { $ref: "#/components/responses/Backup" }
+  /api/my-plan-step/backup/import:
+    post:
+      summary: 用备份覆盖当前用户数据
+      operationId: importBackup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BackupPayload" }
+      responses:
+        "200": { $ref: "#/components/responses/Backup" }
+  /api/my-plan-step/backup/reset-demo:
+    post:
+      summary: 重置为示例数据
+      operationId: resetDemo
+      responses:
+        "200": { $ref: "#/components/responses/Backup" }
+
+components:
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+
+  requestBodies:
+    UpsertVisited:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/UpsertVisitedRequest" }
+    UpsertPlan:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/UpsertPlanRequest" }
+    ItineraryDay:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [title]
+            properties:
+              title: { type: string, maxLength: 128 }
+              activities: { type: array, items: { type: string } }
+
+  responses:
+    Error:
+      description: 业务错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+    Unauthorized:
+      description: 未登录，data 中包含 SSO 登录地址
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/UnauthorizedData" }
+    Me:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Me" }
+    Deleted:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    required: [deleted]
+                    properties:
+                      deleted: { type: boolean }
+    Profile:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/UserProfile" }
+    Visited:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/VisitedPlace" }
+    VisitedList:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/VisitedPlace" }
+    Plan:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/TravelPlan" }
+    PlanList:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TravelPlan" }
+    ChecklistItem:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ChecklistItem" }
+    DayItinerary:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/DayItinerary" }
+    Backup:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/BackupPayload" }
+
+  schemas:
+    Envelope:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, example: OK }
+        message: { type: string }
+    UnauthorizedData:
+      type: object
+      properties:
+        login_url: { type: string }
+        sso_base_url: { type: string }
+    Health:
+      type: object
+      required: [status, service]
+      properties:
+        status: { type: string }
+        service: { type: string }
+    Me:
+      type: object
+      required: [userId, username, nickname, roles, ssoBaseUrl]
+      properties:
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        nickname: { type: string }
+        roles: { type: array, items: { type: string } }
+        authMethod: { type: string }
+        ssoBaseUrl: { type: string }
+
+    Continent:
+      type: string
+      enum: [亚洲, 欧洲, 北美洲, 大洋洲, 非洲, 南美洲]
+    PlanStatus:
+      type: string
+      enum: [upcoming, planning, wishlist]
+    ArtworkTheme:
+      type: string
+      enum: [kyoto, dali, aurora, snowpeak, istanbul, tropical, autumn, alps, starry, desert]
+
+    UserProfile:
+      type: object
+      required: [name, tagline, homeCity, homeLat, homeLng, annualGoalCities]
+      properties:
+        userId: { type: integer, format: int64, readOnly: true }
+        name: { type: string }
+        tagline: { type: string }
+        homeCity: { type: string }
+        homeLat: { type: number }
+        homeLng: { type: number }
+        annualGoalCities: { type: integer }
+    UpdateProfileRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 64 }
+        tagline: { type: string, maxLength: 255 }
+        homeCity: { type: string, maxLength: 64 }
+        homeLat: { type: number }
+        homeLng: { type: number }
+        annualGoalCities: { type: integer, minimum: 1, maximum: 200 }
+
+    VisitedPlace:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+        - $ref: "#/components/schemas/VisitedPlaceFields"
+    VisitedPlaceFields:
+      type: object
+      required:
+        [city, country, countryCode, continent, lat, lng, startDate, endDate, days, rating, companions, coverImage, fallbackGradient, tags, summary, journal, highlights]
+      properties:
+        city: { type: string }
+        country: { type: string }
+        countryCode: { type: string, description: ISO 3166-1 数字代码，如 156 }
+        continent: { $ref: "#/components/schemas/Continent" }
+        lat: { type: number }
+        lng: { type: number }
+        startDate: { type: string, description: YYYY-MM-DD }
+        endDate: { type: string, description: YYYY-MM-DD }
+        days: { type: integer }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        companions: { type: string }
+        budgetSpent: { type: integer }
+        coverImage: { type: string }
+        fallbackGradient: { type: string }
+        artworkTheme: { $ref: "#/components/schemas/ArtworkTheme" }
+        tags: { type: array, items: { type: string } }
+        summary: { type: string }
+        journal: { type: string }
+        highlights: { type: array, items: { type: string } }
+        favoriteFood: { type: string }
+    UpsertVisitedRequest:
+      $ref: "#/components/schemas/VisitedPlaceFields"
+
+    ChecklistItem:
+      type: object
+      required: [id, text, done]
+      properties:
+        id: { type: string }
+        text: { type: string }
+        done: { type: boolean }
+    DayItinerary:
+      type: object
+      required: [day, title, activities]
+      properties:
+        id: { type: string, description: 新建计划时可省略 }
+        day: { type: integer }
+        title: { type: string }
+        activities: { type: array, items: { type: string } }
+
+    TravelPlan:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+        - $ref: "#/components/schemas/TravelPlanFields"
+    TravelPlanFields:
+      type: object
+      required:
+        [title, city, country, countryCode, continent, lat, lng, status, targetSeason, estimatedDays, estimatedBudget, coverImage, fallbackGradient, tags, notes, checklist, itinerary]
+      properties:
+        title: { type: string }
+        city: { type: string }
+        country: { type: string }
+        countryCode: { type: string }
+        continent: { $ref: "#/components/schemas/Continent" }
+        lat: { type: number }
+        lng: { type: number }
+        status: { $ref: "#/components/schemas/PlanStatus" }
+        targetDate: { type: string, description: YYYY-MM-DD }
+        targetSeason: { type: string, example: 2027 秋季 }
+        estimatedDays: { type: integer }
+        estimatedBudget: { type: integer }
+        coverImage: { type: string }
+        fallbackGradient: { type: string }
+        artworkTheme: { $ref: "#/components/schemas/ArtworkTheme" }
+        tags: { type: array, items: { type: string } }
+        notes: { type: string }
+        checklist: { type: array, items: { $ref: "#/components/schemas/ChecklistItem" } }
+        itinerary: { type: array, items: { $ref: "#/components/schemas/DayItinerary" } }
+    UpsertPlanRequest:
+      $ref: "#/components/schemas/TravelPlanFields"
+    ConvertPlanRequest:
+      type: object
+      properties:
+        startDate: { type: string }
+        endDate: { type: string }
+        days: { type: integer }
+        rating: { type: integer }
+        companions: { type: string }
+        budgetSpent: { type: integer }
+        summary: { type: string }
+        journal: { type: string }
+
+    GeocodeCandidate:
+      type: object
+      required: [title, address, city, country, countryCode, continent, lat, lng, source]
+      properties:
+        title: { type: string }
+        address: { type: string }
+        city: { type: string }
+        country: { type: string }
+        countryCode: { type: string }
+        continent: { $ref: "#/components/schemas/Continent" }
+        lat: { type: number }
+        lng: { type: number }
+        source: { type: string }
+    GeocodeSearchResult:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/GeocodeCandidate" } }
+        warning: { type: string }
+
+    Insights:
+      type: object
+      required:
+        [cityCount, countryCount, continentCount, totalDays, totalSpent, planCount, annualGoalCities, byYear, topTags, continentCounts, badges]
+      properties:
+        cityCount: { type: integer }
+        countryCount: { type: integer }
+        continentCount: { type: integer }
+        totalDays: { type: integer }
+        totalSpent: { type: integer }
+        planCount: { type: integer }
+        annualGoalCities: { type: integer }
+        byYear:
+          type: array
+          items:
+            type: object
+            required: [year, trips, days]
+            properties:
+              year: { type: string }
+              trips: { type: integer }
+              days: { type: integer }
+        topTags:
+          type: array
+          items:
+            type: object
+            required: [tag, count]
+            properties:
+              tag: { type: string }
+              count: { type: integer }
+        continentCounts:
+          type: array
+          items:
+            type: object
+            required: [name, visited, planned]
+            properties:
+              name: { type: string }
+              visited: { type: integer }
+              planned: { type: integer }
+        badges:
+          type: array
+          items:
+            type: object
+            required: [title, desc, unlocked]
+            properties:
+              title: { type: string }
+              desc: { type: string }
+              unlocked: { type: boolean }
+
+    BackupPayload:
+      type: object
+      required: [profile, visitedPlaces, travelPlans]
+      properties:
+        profile: { $ref: "#/components/schemas/UserProfile" }
+        visitedPlaces: { type: array, items: { $ref: "#/components/schemas/VisitedPlace" } }
+        travelPlans: { type: array, items: { $ref: "#/components/schemas/TravelPlan" } }

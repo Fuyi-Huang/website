@@ -1,0 +1,24 @@
+---
+description: 数据库版本化迁移规范（goose）：只追加不修改、每服务独立目录与数据库
+globs: server/migrations/**,server/internal/**/repository/*.go,server/internal/**/model/*.go
+alwaysApply: false
+---
+
+# 数据库迁移规范
+
+- 迁移目录：`server/migrations/<svc>/`，文件名 `NNNNN_描述.sql`（5 位递增，例如 `00002_add_category.sql`）。
+- 同目录的 `embed.go` 通过 `//go:embed *.sql` 暴露 `FS`，由 `repository.InitMySQL` 调用 `migrate.Up` 执行。
+- **已合并的迁移文件禁止修改**；任何表结构变更都追加新文件。
+- 改了 `model` 中的 GORM 字段，必须同时追加对应的迁移文件（GORM tag 仅用于映射，不会建表）。
+- 禁止使用 `db.AutoMigrate` 和启动时手写 DDL。
+
+```sql
+-- +goose Up
+ALTER TABLE `portal_apps` ADD COLUMN `category` VARCHAR(32) NOT NULL DEFAULT '' AFTER `badge`;
+
+-- +goose Down
+ALTER TABLE `portal_apps` DROP COLUMN `category`;
+```
+
+- 每个服务使用独立 database；新库需要在 `deploy/mysql-init/01-databases.sql` 中追加 `CREATE DATABASE`。
+- 统一使用 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`，时间列使用 `DATETIME(3)`。

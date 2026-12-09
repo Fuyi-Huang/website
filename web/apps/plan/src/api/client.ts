@@ -1,53 +1,24 @@
-import { ApiError, apiRequest, createApiClient, type SSOUserInfo } from '@website/shared';
-import {
+import { ApiError, createApiClient } from '@website/shared';
+import type {
+  BackupPayload,
   ChecklistItem,
   DayItinerary,
+  GeocodeCandidate,
+  GeocodeSearchResult,
   PlanStatus,
   TravelPlan,
   UserProfile,
   VisitedPlace,
 } from '../types/travel';
 
-export { ApiError, type SSOUserInfo };
+export { ApiError, type BackupPayload, type GeocodeCandidate, type GeocodeSearchResult };
 
 export const API_BASE = '/api/my-plan-step';
-
-export interface BackupPayload {
-  profile: UserProfile;
-  visitedPlaces: VisitedPlace[];
-  travelPlans: TravelPlan[];
-}
-
-export interface GeocodeCandidate {
-  title: string;
-  address: string;
-  city: string;
-  country: string;
-  countryCode: string;
-  continent: '亚洲' | '欧洲' | '北美洲' | '大洋洲' | '非洲' | '南美洲';
-  lat: number;
-  lng: number;
-  source: string;
-}
-
-export interface GeocodeSearchResult {
-  items: GeocodeCandidate[];
-  warning?: string;
-}
+export const ME_URL = `${API_BASE}/me`;
 
 const client = createApiClient({ baseUrl: API_BASE });
 
 export const travelApi = {
-  // 当前 SSO 登录身份
-  getMe: () => client.request<SSOUserInfo>('/me'),
-
-  // 调用 Guard-Dog SSO 退出登录（同主域或经开发代理转发）
-  logout: (ssoBaseUrl?: string) => {
-    const base = (ssoBaseUrl ?? '').trim().replace(/\/+$/, '');
-    const url = base ? `${base}/api/auth/logout` : '/api/auth/logout';
-    return apiRequest<{ logged_out: boolean }>(url, { method: 'POST' });
-  },
-
   // 个人名片
   getProfile: () => client.request<UserProfile>('/profile'),
   updateProfile: (data: Partial<UserProfile> & { name: string }) =>

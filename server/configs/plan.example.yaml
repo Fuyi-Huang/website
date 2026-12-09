@@ -9,11 +9,13 @@ mysql:
   host: 127.0.0.1
   port: 3306
   user: root
-  password: "your_password"
+  password: "${PLAN_MYSQL_PASSWORD:-your_password}"
   database: my_plan_step
   max_open_conns: 20
   max_idle_conns: 5
   conn_max_lifetime_min: 30
+  # 启动时自动执行 server/migrations/plan 下的版本化迁移
+  auto_migrate: true
 
 upload:
   max_mb: 5
@@ -57,10 +59,12 @@ sso:
 # 跨子域 CORS 与 CSRF 防护配置（与 SSO 共享 pkg/security）
 security:
   root_domain: "local.test"
-  base_url: "https://plan.local.test"
+  # 子系统挂载在 www 主站 /my-plan-step/ 路径下（Nginx 方案 A）
+  base_url: "https://www.local.test"
   allowed_origins:
-    - "https://plan.local.test"
+    - "https://www.local.test"
     - "https://sso.local.test"
     - "http://localhost:5174"
     - "http://127.0.0.1:5174"
+    - "http://localhost:5175"
   allow_http_origin: true

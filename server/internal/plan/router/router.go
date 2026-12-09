@@ -1,13 +1,13 @@
 package router
 
 import (
-	"net/http"
+	"context"
 
 	"github.com/gin-gonic/gin"
 
 	"website/server/internal/plan/handler"
 	"website/server/internal/plan/service"
-	"website/server/pkg/response"
+	"website/server/pkg/httpserver"
 	"website/server/pkg/security"
 	"website/server/pkg/ssoauth"
 )
@@ -22,13 +22,18 @@ type Dependencies struct {
 }
 
 func Setup(deps Dependencies) *gin.Engine {
-	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
-	r.Use(security.SecurityHeaders())
-	r.Use(security.CORSAndCSRF(deps.CORSConfig))
-	r.MaxMultipartMemory = deps.MaxUploadBytes
+	r := httpserver.NewEngine(httpserver.EngineOptions{
+		Service:            "plan",
+		CORS:               deps.CORSConfig,
+		MaxMultipartMemory: deps.MaxUploadBytes,
+		HealthCheck: func(context.Context) error {
+			if deps.TravelSvc == nil {
+				return nil
+			}
+			return deps.TravelSvc.PingDB()
+		},
+	})
 
-	authH := handler.NewAuthHandler(deps.Auth.SSOBaseURL())
 	profileH := handler.NewProfileHandler(deps.TravelSvc)
 	visitedH := handler.NewVisitedHandler(deps.TravelSvc)
 	planH := handler.NewPlanHandler(deps.TravelSvc)
@@ -36,9 +41,6 @@ func Setup(deps Dependencies) *gin.Engine {
 	backupH := handler.NewBackupHandler(deps.TravelSvc)
 	uploadH := handler.NewUploadHandler(deps.UploadSvc)
 	geocodeH := handler.NewGeocodeHandler(deps.GeocodeSvc)
-
-	// Unified health check endpoint
-	r.GET("/healthz", insightsH.Health)
 
 	api := r.Group("/api/my-plan-step")
 	{
@@ -49,7 +51,7 @@ func Setup(deps Dependencies) *gin.Engine {
 		authed := api.Group("", deps.Auth.RequireAuth())
 		{
 			// Current SSO identity
-			authed.GET("/me", authH.Me)
+			authed.GET("/me", deps.Auth.MeHandler())
 			authed.GET("/geocode", geocodeH.Search)
 
 			// 个人名片
@@ -92,10 +94,6 @@ func Setup(deps Dependencies) *gin.Engine {
 			authed.POST("/backup/reset-demo", backupH.ResetDemo)
 		}
 	}
-
-	r.NoRoute(func(c *gin.Context) {
-		response.Fail(c, http.StatusNotFound, response.CodeNotFound, "接口不存在")
-	})
 
 	return r
 }

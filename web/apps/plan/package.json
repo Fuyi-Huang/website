@@ -5,16 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "gen:api": "openapi-typescript ../../../server/api/openapi/plan.yaml -o src/api/schema.d.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@website/auth": "*",
     "@website/shared": "*",
+    "@website/ui": "*",
     "d3-geo": "^3.1.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-router-dom": "^7.6.0",
     "topojson-client": "^3.1.0",
     "world-atlas": "^2.0.2"
   },
@@ -25,6 +29,7 @@
     "@types/react-dom": "^19.1.5",
     "@types/topojson-client": "^3.1.2",
     "@vitejs/plugin-react": "^4.5.0",
+    "@website/config": "*",
     "tailwindcss": "^4.1.8",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"

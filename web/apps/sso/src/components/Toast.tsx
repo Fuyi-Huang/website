@@ -1,1 +1,1 @@
-export { ToastProvider, useToast, type ToastType } from '@website/shared';
+export { ToastProvider, useToast, type ToastType } from '@website/ui';

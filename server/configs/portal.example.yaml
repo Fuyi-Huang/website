@@ -1,0 +1,44 @@
+# Website Portal 门户配置模板
+# 复制为 configs/portal.yaml 后按实际环境修改，启动命令: go run ./cmd/portal -config configs/portal.yaml
+# 支持 ${ENV} / ${ENV:-default} 环境变量占位符（见 docs/backend-pkg.md）
+
+server:
+  port: 8082
+  mode: debug # debug | release | test
+
+mysql:
+  host: 127.0.0.1
+  port: 3306
+  user: root
+  password: "${PORTAL_MYSQL_PASSWORD:-root}"
+  database: website_portal
+  auto_migrate: true
+
+sso:
+  # verify | gateway | auto | disabled（disabled 仅限本地离线调试，配合 dev_roles 调试管理端）
+  mode: "verify"
+  base_url: "https://sso.local.test"
+  verify_url: "http://127.0.0.1:8080/internal/auth/verify"
+  internal_auth_token: ""
+  cookie_name: "gd_sid"
+  cache_ttl: "5s"
+  timeout: "3s"
+  dev_user_id: 1
+  dev_username: "dev"
+  dev_nickname: "本地管理员"
+  dev_roles: ["user", "admin"]
+
+security:
+  root_domain: "local.test"
+  base_url: "https://www.local.test"
+  allowed_origins:
+    - "https://www.local.test"
+    - "http://localhost:5175"
+    - "http://127.0.0.1:5175"
+  allow_http_origin: true
+
+portal:
+  # 访问 /api/portal/admin/* 所需的 SSO 角色
+  admin_role: "admin"
+  # 除 root_domain 及其子域外，额外允许作为外部入口的域名
+  allowed_entry_hosts: []

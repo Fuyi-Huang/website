@@ -1,0 +1,32 @@
+---
+description: Monorepo 架构总则：微服务 + 多前端应用 + 同域路径约定，新增子系统必须遵循 docs/subapp-guide.md
+alwaysApply: true
+---
+
+# 项目架构总则
+
+- 本仓库是 **微服务后端（server/）+ 多应用前端（web/）** 的 monorepo，不合并为单体。
+- 每个子系统有唯一 `code`（如 `my-plan-step`），它同时决定：
+  - 前端路径 `www.xxx.com/<code>/`、Vite `base: '/<code>/'`、Nginx 目录 `apps/<code>/`
+  - 后端 API 前缀 `/api/<code>/`、Nginx `map` 登记项、门户入口 `entryUrl`
+- 门户 `web/apps/portal` 位于根路径 `/`；SSO 位于独立子域 `sso.xxx.com`。
+
+## 新增子系统 / 新功能前必读
+
+| 场景 | 先读 |
+| :--- | :--- |
+| 新增子系统（前后端、部署、门户登记） | `docs/subapp-guide.md` |
+| 写 Go 后端代码 | `docs/backend-pkg.md` |
+| 写前端代码 | `docs/frontend-packages.md` |
+| 登录 / 会话 / 权限 | `docs/sso-design.md` |
+
+## 不重复造轮子
+
+- 后端通用能力只放 `server/pkg/*`，前端通用能力只放 `web/packages/*`。
+- 发现两个子系统需要同一段逻辑时，先抽到公共包，**同时更新对应文档**，再在业务中使用。
+- 新增端口、数据库或 code 时，在 `docs/subapp-guide.md` 的分配表中登记。
+
+## 完成标准
+
+- `cd server && go vet ./... && go test ./...`
+- `cd web && npm run typecheck && npm run build`

@@ -9,8 +9,8 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ../server/migrations/sso/001_init.sql:/docker-entrypoint-initdb.d/01_sso.sql:ro
-      - ../server/migrations/plan/schema.sql:/docker-entrypoint-initdb.d/02_plan.sql:ro
+      # 只建库；表结构由各服务启动时执行 server/migrations/<service>/ 版本化迁移
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
       interval: 5s
@@ -60,6 +60,39 @@ services:
     volumes:
       - ../server/configs/plan.yaml:/app/plan.yaml:ro
     command: ["-config", "/app/plan.yaml"]
+
+  portal-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.portal
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      sso-server:
+        condition: service_started
+    ports:
+      - "8082:8082"
+    volumes:
+      - ../server/configs/portal.yaml:/app/portal.yaml:ro
+    command: ["-config", "/app/portal.yaml"]
+
+  # 门户 + 子系统 + SSO 前端静态资源与反向代理（Nginx 方案 A，见 deploy/nginx.example.conf）
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      - sso-server
+      - plan-server
+      - portal-server
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # mkcert 生成的 *.local.test 证书目录
+      - ./certs:/etc/nginx/certs:ro
 
 volumes:
   mysql_data:

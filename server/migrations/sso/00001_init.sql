@@ -1,4 +1,6 @@
--- Guard-Dog SSO MySQL 8.0 初始化表结构
+-- Guard-Dog SSO MySQL 8.0 基线表结构
+
+-- +goose Up
 
 CREATE TABLE IF NOT EXISTS users (
     id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

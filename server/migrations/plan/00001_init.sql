@@ -1,8 +1,7 @@
-CREATE DATABASE IF NOT EXISTS `my_plan_step`
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
+-- MyPlanStep 基线表结构（按 SSO users.id 多用户隔离）
+-- 使用 IF NOT EXISTS 兼容由旧版 GORM AutoMigrate 创建过表的存量数据库。
 
-USE `my_plan_step`;
+-- +goose Up
 
 -- 1. 个人旅行者名片（按 SSO users.id 隔离）
 CREATE TABLE IF NOT EXISTS `user_profiles` (

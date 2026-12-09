@@ -6,15 +6,17 @@ app:
   listen_addr: ":8080"
   base_url: "https://sso.local.test"
   root_domain: "local.test"
-  default_redirect_url: "https://plan.local.test"
+  # 登录后默认回到 www 主站门户
+  default_redirect_url: "https://www.local.test/"
   allowed_origins:
     - "https://sso.local.test"
-    - "https://plan.local.test"
+    - "https://www.local.test"
     - "http://localhost:5173"
     - "http://localhost:5174"
+    - "http://localhost:5175"
   allowed_redirect_hosts:
     - "sso.local.test"
-    - "plan.local.test"
+    - "www.local.test"
     - "localhost"
   allow_http_redirect: true
   # 可选：设置后 /internal/auth/verify 要求携带 X-Internal-Token，留空则仅允许私网/本机 IP

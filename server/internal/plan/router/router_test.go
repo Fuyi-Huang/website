@@ -8,6 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"website/server/api/openapi"
+	"website/server/pkg/apicontract"
 	"website/server/pkg/response"
 	"website/server/pkg/security"
 	"website/server/pkg/ssoauth"
@@ -116,4 +118,13 @@ func TestPlanRouterSSOIntegration(t *testing.T) {
 	if pw.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 when CSRF header missing, got %d", pw.Code)
 	}
+}
+
+func TestRoutesMatchOpenAPI(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := Setup(Dependencies{
+		Auth:       ssoauth.NewAuthenticator(ssoauth.Config{Mode: ssoauth.ModeDisabled}),
+		CORSConfig: security.CORSConfig{RootDomain: "local.test"},
+	})
+	apicontract.AssertMatches(t, r, openapi.Plan, "/api/my-plan-step/")
 }

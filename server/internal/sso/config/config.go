@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	pkgconfig "website/server/pkg/config"
 )
 
 type Config struct {
@@ -163,8 +163,8 @@ func Load(path string) (*Config, error) {
 // Parse decodes YAML bytes into a validated Config with sensible defaults.
 func Parse(data []byte) (*Config, error) {
 	var yc yamlConfig
-	if err := yaml.Unmarshal(data, &yc); err != nil {
-		return nil, fmt.Errorf("parse yaml config: %w", err)
+	if err := pkgconfig.ParseYAML(data, &yc); err != nil {
+		return nil, err
 	}
 
 	appEnv := defaultString(yc.App.Env, "development")
@@ -210,7 +210,7 @@ func Parse(data []byte) (*Config, error) {
 		BootstrapAdminPassword: strings.TrimSpace(yc.BootstrapAdmin.Password),
 		BootstrapAdminEmail:    strings.TrimSpace(yc.BootstrapAdmin.Email),
 
-		MySQLDSN:    defaultString(yc.MySQL.DSN, "root:root@tcp(127.0.0.1:3306)/guard_dog_sso?charset=utf8mb4&parseTime=true&loc=UTC&multiStatements=true"),
+		MySQLDSN:    defaultString(yc.MySQL.DSN, "root:root@tcp(127.0.0.1:3306)/guard_dog_sso?charset=utf8mb4&parseTime=true&loc=UTC"),
 		AutoMigrate: defaultBool(yc.MySQL.AutoMigrate, true),
 
 		RedisAddr:     defaultString(yc.Redis.Addr, "127.0.0.1:6379"),

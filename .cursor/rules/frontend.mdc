@@ -1,0 +1,35 @@
+---
+description: 前端规范：复用 @website/ui、@website/auth、@website/shared、@website/config，子应用挂载在 /<code>/ 路径
+globs: web/**/*.ts,web/**/*.tsx,web/**/*.css,web/**/package.json
+alwaysApply: false
+---
+
+# 前端规范（详见 docs/frontend-packages.md）
+
+## 必须复用公共包
+
+| 需求 | 用这个 |
+| :--- | :--- |
+| Vite 配置 | `createViteConfig({ base: '/<code>/', port, proxy })`（`@website/config/vite`） |
+| 主题 / 通用样式 | `@import "@website/ui/theme.css";` |
+| Toast / Button / Modal / 空态 / 加载 / 页脚 | `@website/ui` |
+| 登录态、守卫、退出登录 | `AuthProvider` / `useAuth` / `RequireAuth` / `RequireRole`（`@website/auth`） |
+| 请求后端 | `createApiClient({ baseUrl: '/api/<code>' })`（`@website/shared`） |
+| 接口类型 | `src/api/schema.d.ts`（由 `npm run gen:api` 生成） |
+
+```tsx
+// ❌ 应用里自己请求 /me、手写 401 跳转、自建 Toast
+// ✅
+<ToastProvider>
+  <AuthProvider meUrl="/api/<code>/me">
+    <BrowserRouter basename={import.meta.env.BASE_URL}>...</BrowserRouter>
+  </AuthProvider>
+</ToastProvider>
+```
+
+## 路径约定
+
+- 子应用部署在 `/<code>/` 下：路由使用 `basename={import.meta.env.BASE_URL}`，静态资源不要写死以 `/` 开头的绝对路径。
+- 跳回门户使用原生 `<a href="/">`（门户位于 basename 之外）。
+- 两个应用都需要的组件或 hook，先放进 `web/packages/*` 并更新文档，不要复制粘贴。
+- `<label>` 内只能放一个可交互控件；一组按钮请使用 `div role="group"`（否则点击会被转发给第一个按钮）。

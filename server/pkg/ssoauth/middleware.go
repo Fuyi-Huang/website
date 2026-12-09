@@ -79,6 +79,7 @@ type Config struct {
 	DevUserID   uint64
 	DevUsername string
 	DevNickname string
+	DevRoles    []string
 }
 
 type cacheEntry struct {
@@ -117,6 +118,9 @@ func NewAuthenticator(cfg Config) *Authenticator {
 	if cfg.DevNickname == "" {
 		cfg.DevNickname = "本地开发用户"
 	}
+	if len(cfg.DevRoles) == 0 {
+		cfg.DevRoles = []string{"user"}
+	}
 
 	return &Authenticator{
 		cfg:    cfg,
@@ -150,6 +154,37 @@ func (a *Authenticator) RequireAuth() gin.HandlerFunc {
 			return
 		}
 		c.Set(contextKeyIdentity, identity)
+		c.Next()
+	}
+}
+
+// MeHandler returns the current identity in the camelCase shape consumed by @website/auth (useMe).
+// Mount it behind RequireAuth: authed.GET("/me", auth.MeHandler()).
+func (a *Authenticator) MeHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := MustIdentity(c)
+		if id == nil {
+			response.Unauthorized(c, "未登录")
+			return
+		}
+		response.OK(c, gin.H{
+			"userId":     id.UserID,
+			"username":   id.Username,
+			"nickname":   id.Nickname,
+			"roles":      id.Roles,
+			"authMethod": id.AuthMethod,
+			"ssoBaseUrl": a.cfg.SSOBaseURL,
+		})
+	}
+}
+
+// OptionalAuth attaches the SSO identity when the session is valid but never rejects the request.
+// Use it for pages that render differently for anonymous and signed-in users.
+func (a *Authenticator) OptionalAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if identity, err := a.Authenticate(c.Request); err == nil && identity != nil && identity.UserID != 0 {
+			c.Set(contextKeyIdentity, identity)
+		}
 		c.Next()
 	}
 }
@@ -190,7 +225,7 @@ func (a *Authenticator) Authenticate(r *http.Request) (*Identity, error) {
 			UserID:     a.cfg.DevUserID,
 			Username:   a.cfg.DevUsername,
 			Nickname:   a.cfg.DevNickname,
-			Roles:      []string{"user"},
+			Roles:      append([]string(nil), a.cfg.DevRoles...),
 			AuthMethod: "dev",
 		}, nil
 	case ModeGateway:

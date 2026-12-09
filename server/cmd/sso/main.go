@@ -2,13 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"website/server/internal/sso/config"
@@ -17,6 +12,7 @@ import (
 	"website/server/internal/sso/repository"
 	"website/server/internal/sso/router"
 	"website/server/internal/sso/service"
+	"website/server/pkg/httpserver"
 )
 
 func main() {
@@ -85,31 +81,13 @@ func main() {
 		log.Fatalf("init router: %v", err)
 	}
 
-	srv := &http.Server{
-		Addr:              cfg.ListenAddr,
-		Handler:           engine,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-
-	go func() {
-		log.Printf("[SSO] Guard-Dog SSO listening on %s (base_url=%s, root_domain=%s, rp_id=%s)",
-			cfg.ListenAddr, cfg.BaseURL, cfg.RootDomain, cfg.WebAuthnRPID)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("http server failed: %v", err)
-		}
-	}()
-
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
-
-	log.Println("[SSO] shutting down Guard-Dog SSO...")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("[SSO] server forced to shutdown: %v", err)
+	log.Printf("[SSO] base_url=%s, root_domain=%s, rp_id=%s", cfg.BaseURL, cfg.RootDomain, cfg.WebAuthnRPID)
+	if err := httpserver.Run(engine, httpserver.Options{
+		Name:         "SSO",
+		Addr:         cfg.ListenAddr,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+	}); err != nil {
+		log.Printf("[SSO] http server stopped with error: %v", err)
 	}
 }

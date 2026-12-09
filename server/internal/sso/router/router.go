@@ -1,15 +1,13 @@
 package router
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 
 	"website/server/internal/sso/config"
 	"website/server/internal/sso/handler"
 	"website/server/internal/sso/middleware"
 	"website/server/internal/sso/service"
-	"website/server/pkg/response"
+	"website/server/pkg/httpserver"
 	"website/server/pkg/security"
 )
 
@@ -29,20 +27,16 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
-	r.Use(security.SecurityHeaders())
-	r.Use(security.CORSAndCSRF(security.CORSConfig{
-		RootDomain:        deps.Config.RootDomain,
-		BaseURL:           deps.Config.BaseURL,
-		AllowedOrigins:    deps.Config.AllowedOrigins,
-		AllowHTTPOrigin:   deps.Config.AllowHTTPRedirect,
-		APIPathPrefix:     "/api/",
-		RequireCSRFHeader: true,
-	}))
-
-	r.GET("/healthz", func(c *gin.Context) {
-		response.OK(c, gin.H{"status": "ok", "service": "sso"})
+	r := httpserver.NewEngine(httpserver.EngineOptions{
+		Service: "sso",
+		CORS: security.CORSConfig{
+			RootDomain:        deps.Config.RootDomain,
+			BaseURL:           deps.Config.BaseURL,
+			AllowedOrigins:    deps.Config.AllowedOrigins,
+			AllowHTTPOrigin:   deps.Config.AllowHTTPRedirect,
+			APIPathPrefix:     "/api/",
+			RequireCSRFHeader: true,
+		},
 	})
 
 	// Internal auth verification endpoint (Nginx auth_request / API gateway / internal microservices)
@@ -100,10 +94,6 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 			}
 		}
 	}
-
-	r.NoRoute(func(c *gin.Context) {
-		response.Fail(c, http.StatusNotFound, response.CodeNotFound, "接口不存在")
-	})
 
 	return r, nil
 }

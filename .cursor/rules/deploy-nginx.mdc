@@ -1,0 +1,15 @@
+---
+description: 部署与 Nginx 方案 A（目录约定 + 正则 location + map）规范
+globs: deploy/**
+alwaysApply: false
+---
+
+# 部署与 Nginx 规范（详见 docs/subapp-guide.md 第 5 节）
+
+- 单个 `www` server 块服务门户和全部子系统，**禁止**为每个子系统单独写 location。
+- 静态目录：门户 `apps/_portal`，子系统 `apps/<code>`（由 `Dockerfile.web` 中的 `COPY` 组装）。
+- 新增带后端的子系统：只追加 `upstream <svc>_backend` 一行和 `map $api_code` 一行；纯前端子系统不需要改 Nginx。
+- `try_files` 必须以 `=404` 结尾，避免回退 URI 再次命中 `location /` 造成内部重定向死循环（500）。
+- `/internal/` 必须使用 `location ^~` 并 `deny all`，保证优先于正则 location。
+- `map` 默认值为空并返回 404，禁止改为把 `$api_code` 直接拼进上游地址（会变成任意内网代理）。
+- 修改 Nginx 配置后执行 `nginx -t`，并按 subapp-guide 的自测清单验证 `/`、`/<code>`、`/<code>/深层路由`、`/assets/*`、`/api/<code>/*`、`/internal/*`。

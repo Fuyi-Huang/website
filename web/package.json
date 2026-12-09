@@ -8,13 +8,17 @@
     "apps/*"
   ],
   "scripts": {
+    "dev:portal": "npm run dev --workspace=@website/portal",
     "dev:sso": "npm run dev --workspace=@website/sso",
     "dev:plan": "npm run dev --workspace=@website/plan",
+    "build:portal": "npm run build --workspace=@website/portal",
     "build:sso": "npm run build --workspace=@website/sso",
     "build:plan": "npm run build --workspace=@website/plan",
-    "build": "npm run build:sso && npm run build:plan",
-    "typecheck:sso": "npm run typecheck --workspace=@website/sso",
-    "typecheck:plan": "npm run typecheck --workspace=@website/plan",
-    "typecheck": "npm run typecheck:sso && npm run typecheck:plan"
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "gen:api": "npm run gen:api --workspaces --if-present"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
   }
 }

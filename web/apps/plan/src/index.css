@@ -1,36 +1,5 @@
 @import "tailwindcss";
-
-@layer base {
-  :root {
-    --bg-paper: #FAF8F4;
-    --bg-card: #FFFFFF;
-    --bg-subtle: #F2EDE4;
-    --ink-primary: #1E2421;
-    --ink-secondary: #5C6560;
-    --ink-muted: #8C948F;
-    --accent-terracotta: #C85A32;
-    --accent-pine: #2F5D50;
-    --accent-amber: #C98F2C;
-    --accent-ocean: #3B6E8C;
-    --border-warm: #E8E1D5;
-  }
-
-  body {
-    font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: var(--bg-paper);
-    color: var(--ink-primary);
-  }
-
-  .font-serif-editorial {
-    font-family: "Playfair Display", "Noto Serif SC", Georgia, "Songti SC", serif;
-  }
-}
-
-/* 细腻暖纸点阵质感 */
-.paper-grain {
-  background-image: radial-gradient(rgba(30, 36, 33, 0.04) 1px, transparent 0);
-  background-size: 20px 20px;
-}
+@import "@website/ui/theme.css";
 
 /* 地图计划点脉冲动画 */
 @keyframes pulseRing {
@@ -52,23 +21,4 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: pulseRing 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-}
-
-/* 自定义柔和滚动条 */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #D9D0C1;
-  border-radius: 999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #BBAE99;
 }

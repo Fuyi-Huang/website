@@ -1,0 +1,32 @@
+---
+description: OpenAPI 契约优先：改接口先改 server/api/openapi/*.yaml，再生成前端类型，apicontract 测试保证一致
+globs: server/api/openapi/**,server/internal/**/router/*.go,server/internal/**/dto/*.go,web/apps/*/src/api/**
+alwaysApply: false
+---
+
+# API 契约规范
+
+契约文件 `server/api/openapi/<svc>.yaml` 是前后端接口的唯一事实来源。
+
+## 改接口的固定顺序
+
+1. 修改 `server/api/openapi/<svc>.yaml`（paths 与 components.schemas）。
+2. 修改 Go 的 dto、handler 和 router。
+3. `cd web && npm run gen:api` 重新生成 `web/apps/<app>/src/api/schema.d.ts`（禁止手改该文件）。
+4. 修改前端调用，类型一律引用 `components['schemas'][...]`。
+5. `go test ./...`（其中的 `apicontract.AssertMatches` 会做路由与契约双向比对）和 `npm run typecheck` 都通过。
+
+```ts
+// ❌ 手写与后端重复的类型
+interface PortalApp { id: number; code: string; ... }
+
+// ✅ 从契约生成
+import type { components } from './schema';
+export type PortalApp = components['schemas']['PortalApp'];
+```
+
+## 约定
+
+- 所有响应使用统一信封 `{ code, message?, data? }`；契约中用 `allOf: [Envelope, {data: ...}]` 描述。
+- 路径统一以 `/api/<code>/` 开头；JSON 字段使用 camelCase（401 的 `login_url` 等 SSO 字段除外）。
+- 新服务需要在 `server/api/openapi/embed.go` 中登记，并在 router 测试中加入 `TestRoutesMatchOpenAPI`。

@@ -1,0 +1,32 @@
+---
+description: Go 后端规范：必须复用 server/pkg 公共包（config/database/migrate/httpserver/response/security/ssoauth/apicontract）
+globs: server/**/*.go
+alwaysApply: false
+---
+
+# Go 后端规范（详见 docs/backend-pkg.md）
+
+## 必须复用 pkg
+
+| 需求 | 用这个 | 不要这样做 |
+| :--- | :--- | :--- |
+| 读取 YAML 配置 | `pkgconfig.LoadYAML` | 直接 `yaml.Unmarshal(os.ReadFile(...))` |
+| MySQL 配置与连接 | `database.MySQLConfig` + `database.OpenGorm/OpenSQL` | 自定义 MySQLConfig、手写连接池 |
+| 建表 / 改表 | `migrate.Up` + `server/migrations/<svc>/*.sql` | GORM `AutoMigrate`、启动时手写 DDL |
+| Gin 引擎 | `httpserver.NewEngine` | `gin.New()` 后重复挂中间件、/healthz、NoRoute |
+| 启停 | `httpserver.Run` | 手写 signal / Shutdown |
+| 响应 | `response.OK / Created / BadRequest / ...` | `c.JSON(...)` 自定义结构 |
+| CORS / CSRF | `security.FileConfig.CORS()` | 自己判断 Origin |
+| 登录态 / 角色 / me | `ssoauth.RequireAuth / OptionalAuth / RequireRole / MeHandler` | 读取 Cookie 自行调用 SSO |
+| JSON 字符串数组列 | `database.StringSlice` | 每个服务再写一遍 Scanner/Valuer |
+
+## 分层
+
+- `handler` 只负责绑定参数和输出 `response.*`；校验与业务逻辑放在 `service`；`service` 依赖 repository **接口**，便于用内存实现做单测。
+- 业务错误使用哨兵错误（`ErrNotFound / ErrConflict`）或 `ValidationError`，由 handler 统一映射 HTTP 状态码。
+- 数据按 `ssoauth.MustIdentity(c).UserID` 隔离，绝不信任请求体中的 user_id。
+- `InternalError` 不要把 `err.Error()` 返回给前端，详细信息写入服务端日志。
+
+## 修改 pkg 时
+
+- 保持向后兼容，补充单元测试，并同步更新 `docs/backend-pkg.md`。

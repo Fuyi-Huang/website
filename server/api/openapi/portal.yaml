@@ -1,0 +1,270 @@
+openapi: 3.0.3
+info:
+  title: Website Portal API
+  version: 1.0.0
+  description: |
+    门户服务：首页子系统入口列表与管理端。
+    所有响应使用统一信封 `{ code, message?, data? }`，下文 `data` 字段即业务数据。
+    前端类型由 `npm run gen:api --workspace=@website/portal` 生成到 `web/apps/portal/src/api/schema.d.ts`。
+servers:
+  - url: /
+tags:
+  - name: public
+  - name: admin
+paths:
+  /api/portal/apps:
+    get:
+      tags: [public]
+      summary: 首页可见入口列表（按当前用户角色过滤，匿名可访问）
+      operationId: listVisibleApps
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/PortalApp" }
+  /api/portal/me:
+    get:
+      tags: [public]
+      summary: 当前 SSO 登录身份
+      operationId: getMe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/portal/admin/apps:
+    get:
+      tags: [admin]
+      summary: 全量入口列表（含下线）
+      operationId: adminListApps
+      responses:
+        "200": { $ref: "#/components/responses/AppList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [admin]
+      summary: 新增入口
+      operationId: adminCreateApp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpsertAppRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/App" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/portal/admin/apps/sort:
+    put:
+      tags: [admin]
+      summary: 批量更新排序
+      operationId: adminSortApps
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSortRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AppList" }
+        "400": { $ref: "#/components/responses/Error" }
+  /api/portal/admin/apps/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AppID"
+    put:
+      tags: [admin]
+      summary: 编辑入口
+      operationId: adminUpdateApp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpsertAppRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/App" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [admin]
+      summary: 删除入口
+      operationId: adminDeleteApp
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Deleted" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/portal/admin/apps/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/AppID"
+    patch:
+      tags: [admin]
+      summary: 修改上下线状态
+      operationId: adminUpdateAppStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/AppStatus" }
+      responses:
+        "200": { $ref: "#/components/responses/App" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  parameters:
+    AppID:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  responses:
+    App:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/PortalApp" }
+    AppList:
+      description: OK
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/PortalApp" }
+    Error:
+      description: 业务错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+    Unauthorized:
+      description: 未登录，data 中包含 SSO 登录地址
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/UnauthorizedData" }
+  schemas:
+    Envelope:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, example: OK }
+        message: { type: string }
+    UnauthorizedData:
+      type: object
+      properties:
+        login_url: { type: string }
+        sso_base_url: { type: string }
+    Me:
+      type: object
+      required: [userId, username, nickname, roles, ssoBaseUrl]
+      properties:
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        nickname: { type: string }
+        roles: { type: array, items: { type: string } }
+        authMethod: { type: string }
+        ssoBaseUrl: { type: string }
+    Deleted:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: { type: boolean }
+    AppStatus:
+      type: string
+      enum: [online, maintenance, coming_soon, offline]
+    OpenMode:
+      type: string
+      enum: [self, blank]
+    PortalApp:
+      type: object
+      required:
+        [id, code, name, description, icon, coverUrl, entryUrl, openMode, status, visibleRoles, badge, sortOrder, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        code:
+          type: string
+          description: 子系统编码，同时是 /<code>/ 前端路径与 /api/<code>/ 接口前缀
+          example: my-plan-step
+        name: { type: string, example: 步履印记 }
+        description: { type: string }
+        icon: { type: string, description: lucide 图标名, example: compass }
+        coverUrl: { type: string }
+        entryUrl: { type: string, example: /my-plan-step/ }
+        openMode: { $ref: "#/components/schemas/OpenMode" }
+        status: { $ref: "#/components/schemas/AppStatus" }
+        visibleRoles:
+          type: array
+          description: 为空表示所有人可见
+          items: { type: string }
+        badge: { type: string, example: NEW }
+        sortOrder: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UpsertAppRequest:
+      type: object
+      required: [code, name, entryUrl]
+      properties:
+        code: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+        name: { type: string, maxLength: 64 }
+        description: { type: string, maxLength: 255 }
+        icon: { type: string }
+        coverUrl: { type: string }
+        entryUrl:
+          type: string
+          description: / 开头的站内路径，或 root_domain / allowed_entry_hosts 白名单内的 https 地址
+        openMode: { $ref: "#/components/schemas/OpenMode" }
+        status: { $ref: "#/components/schemas/AppStatus" }
+        visibleRoles: { type: array, items: { type: string } }
+        badge: { type: string, maxLength: 16 }
+        sortOrder: { type: integer }
+    UpdateSortRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [id, sortOrder]
+            properties:
+              id: { type: integer, format: int64 }
+              sortOrder: { type: integer }
